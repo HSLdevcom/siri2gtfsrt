@@ -23,6 +23,7 @@ FOLI_URL = os.environ.get('FOLI_URL', "http://data.foli.fi/siri/vm")
 
 # Seconds after which the last successfully converted feed is no longer served, 0 disables the limit
 STALE_AFTER = int(os.environ.get('STALE_AFTER', 600))
+GZIP_MAGIC = b'\x1f\x8b'
 
 
 class Poll(object):
@@ -51,6 +52,11 @@ class Poll(object):
 
                 raw = urlopen(self.url, timeout=60).read()
                 if self.gzipped:
+                    if not raw.startswith(GZIP_MAGIC):
+                        # e.g. {"status":"SIRI_NO_DATA"}: upstream has no data to give
+                        logging.warning("%s returned no gzipped data: %.200r", self.url, raw)
+                        self.stopped.wait(self.interval)
+                        continue
                     raw = gzip.GzipFile(fileobj=BytesIO(raw)).read()
                 logging.debug("processing url %s", self.url)
                 result = self.fn(raw)
